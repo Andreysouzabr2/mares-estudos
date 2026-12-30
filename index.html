@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-LUovYP/x2TobKgJqi2b9vcXEwzYcF65kYCQG7ureoR0='">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-fWL6BQHl5dK6LapjLyajmL8OE/+RivqNEi8fEgYjiIo='">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f4f7fa">
   <title>Marés • Estudos</title>
@@ -691,6 +691,12 @@ input::placeholder,textarea::placeholder{color:var(--leve);opacity:.86}
 .arquivo-web{position:relative;overflow:hidden;cursor:pointer}
 .arquivo-web input{inset:0;position:absolute;opacity:0;width:100%;height:100%;cursor:pointer}
 .arquivo-web:focus-within{outline:3px solid var(--acento);outline-offset:3px}
+.acesso-conta,.acesso-conta svg{font-weight:680;color:var(--forte)}
+.nav-item.acesso-conta{background:var(--menta)}
+.arquivos :is(.acesso-conta,.sair-conta){padding-inline:0;width:fit-content;background:none}
+.sair-conta,.sair-conta svg{color:var(--texto)}
+.nome-conta{max-width:150px;white-space:nowrap;overflow:hidden}
+@media(max-width:520px){.acoes-cab .acesso-conta{font-size:14px}.nome-conta{max-width:115px}}
 
 </style>
   <script type="module">const mod_dados=(()=>{
@@ -1028,6 +1034,7 @@ function visao(diario,agora,chave=null){
 
 function ref(e,d,geral=false,antiga=false){
   const {materia="",conteudo=""}=d
+  aviso(typeof materia==="string"&&typeof conteudo==="string","Confira a matéria e o conteúdo.")
   if(geral&&!materia&&!conteudo)return {materia,conteudo}
   const m=buscar(e.materias,materia)
   aviso(antiga||!m.arquivada,"Reative a matéria primeiro.")
@@ -1040,7 +1047,7 @@ function ref(e,d,geral=false,antiga=false){
 function materia(e,d){
   const nome=texto(d.nome,64),cor=d.cor
   aviso(!e.materias.some(m=>m.id!==d.id&&igual(m.nome,nome)),"Já existe uma matéria com esse nome. Confira as arquivadas.")
-  aviso(/^#[0-9a-f]{6}$/i.test(cor),"Selecione uma cor válida.")
+  aviso(typeof cor==="string"&&/^#[0-9a-f]{6}$/i.test(cor),"Selecione uma cor válida.")
   const id=salvar(e.materias,d.id,{nome,cor,dificuldade:inteiro(d.dificuldade??0,0,3)},{arquivada:false})
   if(!d.id&&d.conteudos){
     aviso(Array.isArray(d.conteudos)&&d.conteudos.length<=100,"Informe até 100 conteúdos por vez.")
@@ -1184,7 +1191,7 @@ function contar(t,agora){
   }
   return blocos
 }
-function registrar(e,d,agora,t=null){
+function registrar(e,d,agora,fuso,t=null){
   const anterior=t||!d.id?null:buscar(e.atividades,d.id)
   const id=t?.id||anterior?.id||chave()
   const a=ref(e,t||d,false,!!anterior)
@@ -1198,7 +1205,8 @@ function registrar(e,d,agora,t=null){
     blocos=anterior.blocos
     origem=anterior.origem
   }else{
-    const inicio=new Date(diaValido(d.dia)+"T"+horaValida(d.hora)).getTime()
+    const civil=diaValido(d.dia)+"T"+horaValida(d.hora)
+    const inicio=fuso===undefined?new Date(civil).getTime():Date.parse(civil+"Z")+fuso*60000
     blocos=[[inicio,inicio+1000*inteiro(d.segundos,1,diaInteiro)]]
   }
   const segundos=Math.floor(milis(blocos)/1000)
@@ -1207,11 +1215,14 @@ function registrar(e,d,agora,t=null){
   const coincide=outros=>blocos.some(([i,f])=>outros.some(([a,b])=>i<b&&a<f))
   aviso(!e.atividades.some(v=>v.id!==id&&coincide(v.blocos)),"Este horário coincide com outro estudo já registrado.")
   if(!t&&e.timer&&!pausa(e.timer))aviso(!coincide(contar(e.timer,agora)),"O cronômetro já está contando esse período.")
-  const inicio=new Date(blocos[0][0]),dia=iso(inicio),questoes=inteiro(d.questoes??0,0,100000)
+  const inicio=new Date(blocos[0][0]),questoes=inteiro(d.questoes??0,0,100000)
+  const civil=fuso===undefined?null:new Date(inicio.getTime()-fuso*60000).toISOString()
+  const dia=civil?civil.slice(0,10):iso(inicio)
+  const horario=civil?civil.slice(11,19):hora(inicio,true)
   const vinculo=anterior?(referenciaIgual(a,anterior)?
     {plano:anterior.plano,ocorrencia:anterior.ocorrencia,etapa:anterior.etapa}:{plano:"",ocorrencia:"",etapa:""}):
     vinculos(e,t||d,a)
-  const v={...a,...vinculo,id,origem,dia,hora:hora(inicio,true),segundos,dificuldade:dif,blocos,
+  const v={...a,...vinculo,id,origem,dia,hora:horario,segundos,dificuldade:dif,blocos,
     nota:texto(d.nota??t?.nota,3000,true),questoes,acertos:inteiro(d.acertos??0,0,questoes),
     atualizada:agora,credito:anterior?.credito??e.revisao+1}
   if(anterior)Object.assign(anterior,v)
@@ -1220,7 +1231,7 @@ function registrar(e,d,agora,t=null){
   atualizarCiclo(e,id)
   if(!anterior&&d.revisar){
     for(const prazo of e.preferencias.lembretes){
-      plano(e,{...a,dia:somar(dia,prazo),hora:hora(inicio),minutos:Math.min(30,Math.max(1,Math.floor(segundos/60))),
+      plano(e,{...a,dia:somar(dia,prazo),hora:horario.slice(0,5),minutos:Math.min(30,Math.max(1,Math.floor(segundos/60))),
         dificuldade:dif,tipo:"revisao",titulo:"Revisão de "+dia.slice(5).split("-").reverse().join("/")+" • "+prazo+" d"})
       e.planos.at(-1).origem=id
     }
@@ -1228,7 +1239,7 @@ function registrar(e,d,agora,t=null){
   e.revisao++
   return id
 }
-function timer(e,d,agora){
+function timer(e,d,agora,fuso){
   const t=e.timer
   aviso(t&&d.timer===t.id,"Sessão encerrada ou substituída.")
   switch(d.acao){
@@ -1246,7 +1257,7 @@ function timer(e,d,agora){
     case "anotar":t.nota=texto(d.nota,3000,true);break
     case "finalizar":{
       if(pausa(t)){e.timer=null;return}
-      const id=registrar(e,d,agora,t)
+      const id=registrar(e,d,agora,fuso,t)
       e.timer=null
       if(t.tipo==="pomodoro"&&buscar(e.atividades,id).segundos>=t.limite){
         e.rodada=(e.rodada+1)%e.preferencias.rodadas
@@ -1272,7 +1283,7 @@ function excluir(e,d){
 }
 function ordenar(e,d){
   const k=opcao(d.lista,["materias","ciclo"])
-  aviso(d.ids.length===e[k].length&&new Set(d.ids).size===e[k].length,"A ordem deve conter todos os itens.")
+  aviso(Array.isArray(d.ids)&&d.ids.length===e[k].length&&new Set(d.ids).size===e[k].length,"A ordem deve conter todos os itens.")
   e[k]=d.ids.map(id=>buscar(e[k],id))
 }
 function revisar(e,d){
@@ -1288,10 +1299,10 @@ const acoes={materia,conteudo,alternar,plano,meta,etapa,remover,opcoes,iniciar,t
     aviso(!e.timer?.etapa&&e.ciclo.length,"Adicione etapas e finalize o estudo para reiniciar.")
     selecionar(e,e.ciclo[0].id)
   }}
-function aplicar(e,{tipo,dados,versao},agora=Date.now()){
+function aplicar(e,{tipo,dados,versao},agora=Date.now(),fuso){
   if(e.versao!==versao)throw Object.assign(new Error("Outra aba alterou o diário. Confira os dados antes de repetir."),{status:409})
   aviso(Object.hasOwn(acoes,tipo),"Ação indisponível nesta edição.")
-  const id=acoes[tipo](e,dados,agora)
+  const id=acoes[tipo](e,dados,agora,fuso)
   e.versao++
   return id
 }
@@ -1318,9 +1329,88 @@ function csv(e){
 return {iniciarDiario,visao,aplicar,arquivoDeSessoes,csv}
 })()
 
+const mod_transferir=(()=>{
+const {csv,arquivoDeSessoes}=mod_diario
+function baixar(tipo,e){
+  const {conta,portatil,agora,resumo,jogo,laboratorio,aviso,chave,...diario}=e
+  const planilha=tipo==="historico.csv",sessoes=tipo==="sessoes"
+  const texto=planilha?csv(e):JSON.stringify(sessoes?arquivoDeSessoes(e):{
+    aplicativo:"Marés Estudos",formato:1,salvo_em:new Date().toISOString(),diario
+  })
+  const url=URL.createObjectURL(new Blob([texto],{type:planilha?"text/csv;charset=utf-8":"application/json"}))
+  const a=document.createElement("a")
+  a.href=url
+  a.download=planilha?"historico-de-estudos.csv":sessoes?"mares-sessoes.json":"mares-estudos.json"
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(url),30000)
+}
+
+// Troca pontual entre duas abas, iniciada pelo clique em Enviar. Nenhum
+// registro vai para o endereço, para o repositório ou para a API do Pages.
+const DESTINO_LOCAL="http://127.0.0.1:17327"
+const ORIGEM_WEB="https://andreysouzabr2.github.io"
+let interromper=null
+function enviarAoJogo(e,mostrar){
+  const conta=location.origin==="https://mares-estudos.springspruce16.chatgpt.site"&&location.pathname==="/"&&!!e.conta
+  if(!conta&&(location.origin!==ORIGEM_WEB||!["/mares-estudos/","/mares-estudos/index.html"].includes(location.pathname))){
+    throw new Error("Abra o endereço oficial do Marés Estudos ou use o arquivo de sessões.")
+  }
+  if(!e.atividades.length)throw new Error("Conclua uma sessão para enviar.")
+  const texto=JSON.stringify(arquivoDeSessoes(e))
+  if(new Blob([texto]).size>1900000||e.atividades.length>2500)throw new Error("Este lote excede 2.500 sessões ou 1,9 MB.")
+  if(interromper)interromper()
+  const outra=window.open(DESTINO_LOCAL+(conta?"/#receber-conta":"/#receber-estudos"),"_blank")
+  if(!outra)throw new Error("A aba do diário local não abriu. Use a opção de baixar sessões.")
+  const avisos={
+    previa:"Confira os totais e confirme a importação na aba do diário local.",
+    cancelado:"Importação cancelada. Nada foi adicionado ao diário local.",
+    repetido:"O diário local não encontrou sessões novas. Nada foi duplicado.",
+    salvo:"Importação salva no diário local. Aguardando confirmação do jogo.",
+    jogo:"O jogo confirmou a sincronização do diário local.",
+    erro:"O diário local não concluiu a importação. Confira o aviso na outra aba."
+  }
+  let canal=null,expira=null,ultimo=""
+  function limpar(){
+    window.removeEventListener("message",receber)
+    window.removeEventListener("pagehide",limpar)
+    clearTimeout(expira)
+    canal?.close()
+    interromper=null
+  }
+  function receber(ev){
+    if(ev.origin!==DESTINO_LOCAL||ev.source!==outra||ev.data!=="mares:receber:1"||ev.ports.length!==1||canal)return
+    window.removeEventListener("message",receber)
+    clearTimeout(expira)
+    canal=ev.ports[0]
+    canal.onmessage=({data})=>{
+      if(typeof data!=="string"||!Object.hasOwn(avisos,data))return
+      ultimo=data
+      mostrar(avisos[data],data==="erro")
+      if(!["previa","salvo"].includes(data))limpar()
+    }
+    canal.postMessage(texto)
+    expira=setTimeout(()=>{
+      if(ultimo!=="salvo")mostrar("Confira a aba do diário local antes de enviar novamente.",true)
+      limpar()
+    },300000)
+  }
+  interromper=limpar
+  window.addEventListener("message",receber)
+  window.addEventListener("pagehide",limpar,{once:true})
+  mostrar("Abrindo o diário local neste computador…")
+  expira=setTimeout(()=>{
+    limpar()
+    mostrar("O diário local não respondeu. Abra Estudar e jogar.cmd e tente novamente ou baixe as sessões.",true)
+  },8500)
+}
+
+return {baixar,enviarAoJogo}
+})()
+
 const mod_transporte=(()=>{
 // Edição independente do GitHub Pages. Os estudos só saem da aba a pedido do usuário.
-const {iniciarDiario,visao,aplicar,csv,arquivoDeSessoes}=mod_diario
+const {iniciarDiario,visao,aplicar}=mod_diario
+const {baixar:baixarArquivo,enviarAoJogo:enviar}=mod_transferir
 const nome="mares-estudos-1:"+location.pathname.replace(/index\.html$/,"")
 let aberto
 function conectar(){
@@ -1369,77 +1459,8 @@ async function requisicao(caminho,corpo){
     tx.onabort=()=>reject(erro||new Error("Não foi possível salvar neste navegador. Verifique o espaço disponível."))
   })
 }
-function baixar(tipo,e){
-  const {portatil,agora,resumo,jogo,laboratorio,aviso,chave,...diario}=e
-  const planilha=tipo==="historico.csv",sessoes=tipo==="sessoes"
-  const texto=planilha?csv(e):JSON.stringify(sessoes?arquivoDeSessoes(e):{
-    aplicativo:"Marés Estudos",formato:1,salvo_em:new Date().toISOString(),diario
-  })
-  const url=URL.createObjectURL(new Blob([texto],{type:planilha?"text/csv;charset=utf-8":"application/json"}))
-  const a=document.createElement("a")
-  a.href=url
-  a.download=planilha?"historico-de-estudos.csv":sessoes?"mares-sessoes.json":"mares-estudos.json"
-  a.click()
-  setTimeout(()=>URL.revokeObjectURL(url),30000)
-}
-
-// Troca pontual entre duas abas, iniciada pelo clique em Enviar. Nenhum
-// registro vai para o endereço, para o repositório ou para a API do Pages.
-const DESTINO_LOCAL="http://127.0.0.1:17327"
-const ORIGEM_WEB="https://andreysouzabr2.github.io"
-let interromper=null
-function enviarAoJogo(e,mostrar){
-  if(location.origin!==ORIGEM_WEB||!["/mares-estudos/","/mares-estudos/index.html"].includes(location.pathname)){
-    throw new Error("Abra o endereço oficial do Marés Estudos ou use o arquivo de sessões.")
-  }
-  if(!e.atividades.length)throw new Error("Conclua uma sessão para enviar.")
-  const texto=JSON.stringify(arquivoDeSessoes(e))
-  if(new Blob([texto]).size>1900000||e.atividades.length>2500)throw new Error("Este lote excede 2.500 sessões ou 1,9 MB.")
-  if(interromper)interromper()
-  const outra=window.open(DESTINO_LOCAL+"/#receber-estudos","_blank")
-  if(!outra)throw new Error("A aba do diário local não abriu. Use a opção de baixar sessões.")
-  const avisos={
-    previa:"Confira os totais e confirme a importação na aba do diário local.",
-    cancelado:"Importação cancelada. Nada foi adicionado ao diário local.",
-    repetido:"O diário local não encontrou sessões novas. Nada foi duplicado.",
-    salvo:"Importação salva no diário local. Aguardando confirmação do jogo.",
-    jogo:"O jogo confirmou a sincronização do diário local.",
-    erro:"O diário local não concluiu a importação. Confira o aviso na outra aba."
-  }
-  let canal=null,expira=null,ultimo=""
-  function limpar(){
-    window.removeEventListener("message",receber)
-    window.removeEventListener("pagehide",limpar)
-    clearTimeout(expira)
-    canal?.close()
-    interromper=null
-  }
-  function receber(ev){
-    if(ev.origin!==DESTINO_LOCAL||ev.source!==outra||ev.data!=="mares:receber:1"||ev.ports.length!==1||canal)return
-    window.removeEventListener("message",receber)
-    clearTimeout(expira)
-    canal=ev.ports[0]
-    canal.onmessage=({data})=>{
-      if(typeof data!=="string"||!Object.hasOwn(avisos,data))return
-      ultimo=data
-      mostrar(avisos[data],data==="erro")
-      if(!["previa","salvo"].includes(data))limpar()
-    }
-    canal.postMessage(texto)
-    expira=setTimeout(()=>{
-      if(ultimo!=="salvo")mostrar("Confira a aba do diário local antes de enviar novamente.",true)
-      limpar()
-    },300000)
-  }
-  interromper=limpar
-  window.addEventListener("message",receber)
-  window.addEventListener("pagehide",limpar,{once:true})
-  mostrar("Abrindo o diário local neste computador…")
-  expira=setTimeout(()=>{
-    limpar()
-    mostrar("O diário local não respondeu. Abra Estudar e jogar.cmd e tente novamente ou baixe as sessões.",true)
-  },8500)
-}
+function baixar(tipo,e){baixarArquivo(tipo,e)}
+function enviarAoJogo(e,mostrar){enviar(e,mostrar)}
 function receberDoSite(){}
 
 return {requisicao,baixar,enviarAoJogo,receberDoSite}
@@ -1467,6 +1488,8 @@ function vazio(icone,titulo,texto,acao="",pequeno=false){
     <h3>${h(titulo)}</h3><p>${h(texto)}</p>${acao}</div>`
 }
 function conectado(){
+  if(ui.dados.conta)return `<a class="status-jogo ok nome-conta" href="#perfil" title="Diário da sua conta"><span></span>${h(ui.dados.conta.nome)}</a>`
+  if(ui.dados.portatil)return `<a class="status-jogo acesso-conta" href="https://mares-estudos.springspruce16.chatgpt.site/" target="_top">${i("perfil",17)}Entrar</a>`
   const st=statusJogo()
   return `<a class="status-jogo ${st.erro?"alerta":st.online?"ok":""}" href="#jogo" title="Detalhes da integração"><span></span>${h(st.rotulo)}</a>`
 }
@@ -1753,10 +1776,10 @@ function formulario(tipo,ctx={}){
       const {novas,ignoradas,segundos,anteriores}=ctx.previa
       titulo="Importar sessões do site?"
       const nomes=[...new Set(ctx.pacote.atividades.map(a=>a.materia))]
-      corpo=`<div class="sessao-final"><div class="entre"><strong>${num(novas)} novas</strong>
-        <b>${duracao(segundos,true)}</b></div><small>${num(ignoradas)} repetidas ou excluídas serão ignoradas</small></div>`+
+      corpo=`<div class="sessao-final"><div class="entre"><strong>${novas===1?"1 sessão nova":num(novas)+" sessões novas"}</strong>
+        <b>${duracao(segundos,true)}</b></div><small>${ignoradas===1?"1 sessão repetida ou excluída será ignorada":num(ignoradas)+" repetidas ou excluídas serão ignoradas"}</small></div>`+
         sutileza("Matérias no envio · "+nomes.slice(0,4).join(", ")+(nomes.length>4?" e mais "+(nomes.length-4):""))+
-        (anteriores?aviso(anteriores+" anteriores à redefinição entrarão apenas no histórico."):"")+
+        (anteriores?aviso(anteriores===1?"1 sessão anterior à redefinição entrará apenas no histórico.":anteriores+" sessões anteriores à redefinição entrarão apenas no histórico."):"")+
         sutileza("Importe somente sessões que você estudou. Matérias e conteúdos novos serão adicionados ao seu diário.")
       acao="Confirmar importação"
       break
@@ -2008,6 +2031,9 @@ function navItem(k){
   const [nome,ico]=NAV[k]
   return `<a class="nav-item" href="#${k}" ${ui.pagina===k?'aria-current="page"':""}>${i(ico)}${nome}${k==="foco"&&ui.dados.timer?'<span class="em-curso"></span>':""}</a>`
 }
+const acesso=()=>ui.dados.conta
+  ?`<a class="nav-item sair-conta" href="https://mares-estudos.springspruce16.chatgpt.site/signout-with-chatgpt?return_to=%2F" target="_top">${i("desligar")}Sair da conta</a>`
+  :`<a class="nav-item acesso-conta" href="https://mares-estudos.springspruce16.chatgpt.site/" target="_top">${i("perfil")}Entrar na conta</a>`
 function lateral(){
   return `<aside class="lateral ${ui.menu?"aberta":""}" id="menu">
     <a class="marca" href="#inicio"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSI+CjxwYXRoIGQ9Ik0yNCAzQzIxIDE1IDE1IDIzIDcgMjljNi0xIDEyIDAgMTcgM1YzWiIgZmlsbD0iIzEyYWQ5YiIvPgo8cGF0aCBkPSJNMjcgOHYyNGM1LTIgMTAtMyAxNi0zTDI3IDhaIiBmaWxsPSIjMTU1NTdhIi8+CjxwYXRoIGQ9Ik00IDMyYzggMCAxNiAyIDIxIDYgNi00IDEzLTYgMjEtNnY1Yy05IDAtMTYgMi0yMSA2LTYtNC0xMi02LTIxLTZaIiBmaWxsPSIjMTE5ZTk0Ii8+CjxwYXRoIGQ9Ik02IDQxYzgtMSAxNCAyIDE5IDUgNi00IDEzLTYgMTktNSIgc3Ryb2tlPSIjMTU1NTdhIiBzdHJva2Utd2lkdGg9IjIuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CjxjaXJjbGUgY3g9IjM4IiBjeT0iMTAiIHI9IjQiIGZpbGw9IiNmZmI3NTMiLz4KPC9zdmc+Cg==" alt=""><span>Marés<small>ESTUDOS</small></span></a>
@@ -2016,7 +2042,7 @@ function lateral(){
       <div class="grupo-nav">Planejamento</div>
       ${navItem("blocos")}${navItem("calendario")}${navItem("cronograma")}${navItem("metas")}${navItem("ciclo")}
       <div class="grupo-nav">Acompanhamento</div>
-      ${navItem("historico")}${navItem("relatorios")}${navItem("perfil")}
+      ${navItem("historico")}${navItem("relatorios")}${navItem("perfil")}${ui.dados.portatil?acesso():""}
     </nav>
     <div class="rodape-nav">${indicadorJogo()}${navItem("ajustes")}</div>
   </aside>${ui.menu?'<button type="button" data-acao="menu" aria-label="Fechar navegação" class="sombra-menu"></button>':""}`
@@ -2031,7 +2057,7 @@ function cabecalho(){
     blocos:a("imprimir-blocos","Imprimir a semana","imprimir")+b("nova-materia-blocos","Nova matéria","mais","primario"),
     materias:b("materia","Nova matéria","mais","primario"),calendario:b("plano","Agendar estudo","mais","primario",`data-dia="${ui.dia}"`),
     cronograma:b("plano","Novo horário","mais","primario"),metas:b("meta","Nova meta","mais","primario"),
-    ciclo:b("etapa","Adicionar etapa","mais","primario"),jogo:ui.dados.portatil?levarSessoes():b("sincronizar","Sincronizar","ciclo","primario"),
+    ciclo:b("etapa","Adicionar etapa","mais","primario"),jogo:ui.dados.conta?ir("perfil","Minha conta"):ui.dados.portatil?levarSessoes():b("sincronizar","Sincronizar","ciclo","primario"),
     perfil:ir("jogo",ui.dados.portatil?"Levar ao jogo":"Ver personagem"),ajustes:"",relatorios:download("historico.csv","Exportar CSV","secundario")
   }[pag]??botao
   const hora=new Date(agora()).getHours()
@@ -2048,7 +2074,7 @@ function cabecalho(){
     ciclo:"Siga uma ordem de estudo que se adapta ao seu tempo.",
     historico:"Seus registros de foco, exercícios e anotações.",
     relatorios:"Veja como o tempo de estudo se distribui entre as matérias.",
-    perfil:ui.dados.portatil?"Seus estudos ficam neste navegador.":"Acompanhe seu nível em todos os mundos de Marés do Saber.",
+    perfil:ui.dados.conta?"Diário de "+ui.dados.conta.nome+" · Estudos salvos na conta.":ui.dados.portatil?"Seus estudos ficam neste navegador.":"Acompanhe seu nível em todos os mundos de Marés do Saber.",
     jogo:ui.dados.portatil?"Transfira seus estudos para o computador onde você joga.":"O estudo faz seu personagem progredir em todas as aventuras.",
     ajustes:"Personalize seu diário e seu ritmo de foco."
   })[pag]
@@ -2251,12 +2277,13 @@ function perfil(){
     </section></div>`
 }
 function progressoPortatil(transferir){
+  const conta=ui.dados.conta
   const r=ui.dados.resumo
   const estado=ui.envio?.versao===ui.dados.versao?ui.envio:null
   return `<div class="colunas integracao portatil">
     <section class="card placar">
       <div class="ceu"></div>
-      <div class="subtitulo">Progresso acadêmico neste navegador</div><h2>Nível ${num(r.nivel)}</h2>
+      <div class="subtitulo">Progresso acadêmico ${conta?"na conta":"neste navegador"}</div><h2>Nível ${num(r.nivel)}</h2>
       <div class="entre">${num(r.unidades%720000/6000)} de 120 XP<span>${num((720000-r.unidades%720000)/6000)} XP para avançar</span></div>
       ${barra(r.unidades%720000,720000)}
       <div class="dados-placar"><div>Tempo de estudo<b>${duracao(r.segundos,true)}</b></div>
@@ -2269,16 +2296,19 @@ function progressoPortatil(transferir){
         <li>Na aba local, confira o tempo e confirme a importação.</li></ol>
         ${b("levar-jogo","Enviar ao jogo","jogo","primario",ui.dados.atividades.length?"":"disabled")}
         <p role="status" aria-live="polite" id="estado-envio" class="${estado?.erro?"aviso":"envio-estado"}" ${estado||!r.segundos?"":"hidden"}>${h(estado?.texto||"Conclua um estudo para liberar o envio.")}</p>
-        <p class="legenda-pagina">O envio inclui matérias, conteúdos, horários, dificuldades e questões. As anotações pessoais ficam aqui.</p>`:`
+        <p class="legenda-pagina">O envio inclui matérias, conteúdos, horários, dificuldades e questões. As anotações pessoais ficam aqui.</p>`:conta?`
+        <p>Você entrou como <b>${h(conta.nome)}</b>. Seu diário acompanha sua conta do ChatGPT. Entre com a mesma conta em outro aparelho para retomar os estudos.</p>
+        ${acesso()}${download("copia","Baixar cópia em JSON")}`:`
         <p>O link abre o site para todos. Seu histórico fica neste perfil de navegador, inclusive em computadores compartilhados.</p>
-        <p>Guarde uma cópia antes de limpar os dados do site ou trocar de aparelho.</p>
+        <p>Entre com o ChatGPT para ter um diário em vários aparelhos. Esta cópia do navegador continua separada.</p>
+        ${acesso()}
         ${download("copia","Baixar cópia em JSON")}
         ${ir("historico","Ver histórico")}`}
     </section>
     <section class="card arquivos">${titulo(transferir?"Estudou em outro aparelho?":"Conta do jogo")}
-      ${transferir?`<p>Use <b>Baixar sessões para o jogo</b> no alto da página. No computador do jogo, abra o diário local e escolha <b>Marés do Saber → Importar sessões</b>.</p>
+      ${transferir&&conta?`<p>No computador do jogo, entre com a mesma conta e use <b>Enviar ao jogo</b>. Suas sessões salvas estarão aqui.</p><p>O jogo confirma os estudos no diário local. Reenviar os mesmos registros não gera XP em dobro.</p><details><summary>Transferência por arquivo</summary><p>Use esta opção se a aba do diário local não abrir.</p>${levarSessoes()}</details>`:transferir?`<p>Use <b>Baixar sessões para o jogo</b> no alto da página. No computador do jogo, abra o diário local e escolha <b>Marés do Saber → Importar sessões</b>.</p>
       <p>Reenvios não duplicam o tempo. Faça correções de sessões importadas no diário local.</p>
-      ${ir("perfil","Abrir perfil")}`:`<p>Esta página calcula o progresso do diário deste navegador. A ficha do personagem e a opção de redefinir o nível ficam no diário local conectado ao jogo.</p>
+      ${ir("perfil","Abrir perfil")}`:`<p>Esta página calcula o progresso ${conta?"da sua conta":"do diário deste navegador"}. A ficha do personagem e a opção de redefinir o nível ficam no diário local conectado ao jogo.</p>
       ${ir("jogo","Transferir sessões")}`}
     </section>
     <section class="card regras">${titulo("Como ganhar XP")}
@@ -2338,7 +2368,7 @@ function ajustes(){
     <div><button type="submit" class="btn primario">${i("ok",18)}Salvar configurações</button></div>
     </form>
     <div class="pilha"><section class="card arquivos">${titulo("Seus dados")}
-      <p>${ui.dados.portatil?"As informações ficam neste navegador. Limpar os dados do site também remove o diário deste aparelho.":"O diário fica neste computador. Somente identificadores, datas, durações e dificuldades dos estudos são enviados ao jogo local."}</p>
+      <p>${ui.dados.conta?"Opções, planejamento e estudos ficam salvos na sua conta. Ao sair, outras pessoas precisam entrar com a conta delas.":ui.dados.portatil?"As informações ficam neste navegador. Limpar os dados do site também remove o diário deste aparelho.":"O diário fica neste computador. Somente identificadores, datas, durações e dificuldades dos estudos são enviados ao jogo local."}</p>
       ${download("copia","Baixar cópia em JSON")}
       ${download("historico.csv","Exportar histórico em CSV")}
       <p class="legenda-pagina">A cópia inclui preferências, planejamento, sessões e anotações pessoais. Guarde o arquivo em local seguro.</p>
@@ -2358,7 +2388,7 @@ function pagina(){
     <div class="movel">${a("menu","Abrir navegação","menu")}
       <a href="#inicio"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSI+CjxwYXRoIGQ9Ik0yNCAzQzIxIDE1IDE1IDIzIDcgMjljNi0xIDEyIDAgMTcgM1YzWiIgZmlsbD0iIzEyYWQ5YiIvPgo8cGF0aCBkPSJNMjcgOHYyNGM1LTIgMTAtMyAxNi0zTDI3IDhaIiBmaWxsPSIjMTU1NTdhIi8+CjxwYXRoIGQ9Ik00IDMyYzggMCAxNiAyIDIxIDYgNi00IDEzLTYgMjEtNnY1Yy05IDAtMTYgMi0yMSA2LTYtNC0xMi02LTIxLTZaIiBmaWxsPSIjMTE5ZTk0Ii8+CjxwYXRoIGQ9Ik02IDQxYzgtMSAxNCAyIDE5IDUgNi00IDEzLTYgMTktNSIgc3Ryb2tlPSIjMTU1NTdhIiBzdHJva2Utd2lkdGg9IjIuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CjxjaXJjbGUgY3g9IjM4IiBjeT0iMTAiIHI9IjQiIGZpbGw9IiNmZmI3NTMiLz4KPC9zdmc+Cg==" alt="">Marés</a>${a("ir-jogo","Abrir Marés do Saber","jogo")}</div>
     ${lab}<div class="miolo">${cabecalho()}
-    <div id="sem-conexao" class="aviso" role="alert" ${ui.offline?"":"hidden"}>${ui.dados.portatil?"O navegador não conseguiu acessar o diário. Reabra a página.":"Sem conexão com o diário. Abra “Abrir estudos.cmd” para retomar."}</div>
+    <div id="sem-conexao" class="aviso" role="alert" ${ui.offline?"":"hidden"}>${ui.dados.conta?"Sem conexão com a conta. Confira o histórico ao reconectar.":ui.dados.portatil?"O navegador não conseguiu acessar o diário. Reabra a página.":"Sem conexão com o diário. Abra “Abrir estudos.cmd” para retomar."}</div>
     ${paginas[ui.pagina]()}</div>
   </main>`
 }
@@ -2453,7 +2483,8 @@ const $=s=>document.querySelector(s)
 const app=$("#app"),janela=$("#janela"),mensagem=$("#mensagem")
 let contexto={},som=null,encerrado=false,cicloPulso=false,expirou="",ultimaData=""
 let rascunho=null,limparAviso,alterada=false
-const receber=location.hash==="#receber-estudos"
+const daConta=location.hash==="#receber-conta"
+const receber=daConta||location.hash==="#receber-estudos"
 if(receber)history.replaceState(null,"","#jogo")
 let aguardandoJogo=null
 function retornoDoJogo(){
@@ -2474,7 +2505,7 @@ function estadoEnvio(texto,erro=false){
   const campo=$("#estado-envio")
   if(campo){
     campo.textContent=texto
-    campo.classList.toggle("aviso",erro)
+    campo.className=erro?"aviso":"envio-estado"
     campo.hidden=false
   }
 }
@@ -2851,7 +2882,7 @@ async function enviar(form){
     }
     fechar()
     desenhar()
-    aviso(d.aviso||d.chave.novas+" sessões importadas. Confira o histórico.",!!d.aviso)
+    aviso(d.aviso||(d.chave.novas===1?"1 sessão importada":d.chave.novas+" sessões importadas")+". Confira o histórico.",!!d.aviso)
     return
   }
   if(tipo==="redefinir_nivel"){
@@ -3031,7 +3062,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden){pulso();a
 sistema.addEventListener("change",()=>{if(ui.dados)tema()})
 ui.pagina=paginaAtual()
 carregar().then(()=>{
-  if(receber&&!ui.dados.portatil)receberDoSite(revisarPacote,aviso)
+  if(receber&&!ui.dados.portatil)receberDoSite(revisarPacote,aviso,daConta)
 }).catch(erro=>{
   app.innerHTML=`<main class="carregando"><h1>Não foi possível abrir seu diário</h1><p>${h(erro.message)}</p><a class="btn primario" href="./">Tentar novamente</a></main>`
 })
